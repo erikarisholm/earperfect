@@ -65,9 +65,16 @@ footer{border-top:1px solid #7d3448;padding-block:22px 40px}
 .song button{font:600 1rem Familjen,"Helvetica Neue",Arial,sans-serif;color:var(--pale);background:none;border:1.5px solid #a8566a;border-radius:99px;min-height:44px;min-width:10.5em;padding:0 20px;cursor:pointer}
 .song button:hover{background:#6b2239}
 .song button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
-.through{grid-column:1/-1}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.switch{display:flex;align-items:center;gap:10px;min-height:44px;padding:0;border:0;background:none;color:var(--pale);font:600 1rem Familjen,"Helvetica Neue",Arial,sans-serif;white-space:nowrap;cursor:pointer}
+.switch i{width:46px;height:28px;border-radius:14px;background:#8d4356;position:relative;transition:background .15s}
+.switch i::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:var(--pink);transition:transform .15s}
+.switch[aria-checked=true] i{background:#f0482c}.switch[aria-checked=true] i::after{transform:translateX(18px);background:#fff}
+.switch:focus-visible{outline:3px solid var(--red);outline-offset:3px;border-radius:8px}
+.through .note{min-height:3.1em}
+@media(prefers-reduced-motion:reduce){.switch i,.switch i::after{transition:none}}
 .through h2{font-size:1.15rem;letter-spacing:0;line-height:1.4}
-#whole{display:block;width:100%;height:172px;margin-top:6px;cursor:pointer}
+.whole{display:block;width:100%;height:164px;margin-top:2px;cursor:pointer}
 .key{display:inline-block;width:.75em;height:.75em;border-radius:3px;margin-right:.35em;background:var(--pink)}.key.red{background:#ff5a3c}
 .ramp{display:block;width:100%;height:52px;margin-bottom:-17px}
 .panel input{position:relative}
@@ -88,8 +95,10 @@ footer{border-top:1px solid #7d3448;padding-block:22px 40px}
   <svg class="ramp" id="levelRamp" aria-hidden="true"></svg><input id="level" type="range" min="50" max="85" value="65"></div>
   <div><label for="age">Age <output id="ageOut" for="age"></output></label>
   <svg class="ramp" id="ageRamp" aria-hidden="true"></svg><input id="age" type="range" min="20" max="70" value="55"></div>
-  <div class="through"><h2>The treble through the whole song: <span id="range"></span></h2>
-  <svg id="whole" role="img" aria-label="The treble from the beginning to the end of the song. The red envelope is wider in the quiet parts than in the loud part."></svg></div>
+  <div class="through"><div class="top"><h2>Bass in the song</h2><button class="switch" id="dynamicBass" type="button" role="switch" aria-checked="false">Dynamic bass<i></i></button></div>
+  <svg class="whole" id="wholeBass" role="img" aria-label="The bass from the beginning to the end of the song, and in red what is added."></svg><p class="note" id="bassNote" aria-live="polite"></p></div>
+  <div class="through"><div class="top"><h2>Treble in the song</h2><button class="switch" id="dynamicTreble" type="button" role="switch" aria-checked="true">Dynamic treble<i></i></button></div>
+  <svg class="whole" id="wholeTreble" role="img" aria-label="The treble from the beginning to the end of the song, and in red what is added."></svg><p class="note" id="trebleNote" aria-live="polite"></p></div>
   <div class="song"><button id="play" type="button">Pause the song</button>
   <p class="note"><span class="key red"></span>Red is what EarPerfect adds. It narrows as the music gets louder. The dotted line is how far it reaches at the lowest volume. A made-up song, shown without sound and calculated with the largest lift, 10 dB. The design may still change.</p></div>
 </div></div>
@@ -162,7 +171,8 @@ const gains=(level,age)=>{
 const NS=120,freq=i=>20*1000**(i/NS);
 const svg=$('picture');
 svg.innerHTML='<path id="most" fill="none" stroke="#c4442f" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/><path id="caps" fill="#e0341c"/><path id="inside" fill="#f0aaa4"/><path id="bars" fill="#4a0d22"/><rect id="floor" x="0" fill="#4a0d22"/><g font-size="17" id="names"><text id="n0"/><text id="n1" text-anchor="middle"/><text id="n2" text-anchor="end"/></g>';
-$('whole').innerHTML='<path id="lifted" fill="#f0482c"/><path id="held" fill="#7a2a40"/><path id="past" fill="#f7c6c0"/><rect id="head" width="3" rx="1.5" fill="#fff"/><g id="parts" font-size="16" text-anchor="middle"></g>';
+const strips=[$('wholeBass'),$('wholeTreble')];
+for(const e of strips)e.innerHTML='<path class="lifted" fill="#f0482c"/><path class="held" fill="#7a2a40"/><path class="past" fill="#f7c6c0"/><rect class="head" width="3" rx="1.5" fill="#fff"/><g class="parts" font-size="15" text-anchor="middle"></g>';
 
 // A made-up song of 14 bars: what each part plays, and how loud each passage is.
 const BEAT=60/92,BARS=14,near=(f,c,w)=>Math.exp(-((Math.log2(f/c)/w)**2)),fade=(t,d)=>t<0?0:Math.exp(-t/d);
@@ -210,22 +220,28 @@ const ramps=()=>{
     for(let i=0;i<=50;i++){const x=lo+(hi-lo)*i/50;d+=`L${at(x).toFixed(1)} ${y(x).toFixed(1)}`}
     el.setAttribute('viewBox',`0 0 ${W} ${H}`);
     el.innerHTML=`<path d="${d}L${at(hi)} ${base}Z" fill="#f0482c"/><rect x="${at(v)-1.5}" y="${y(v)-5}" width="3" height="${base-y(v)+5}" rx="1.5" fill="#fff"/>`}};
-// The whole song at once: the treble as it is recorded, and on top of it what is added at each moment.
+// Dynamic: the lift follows quiet and loud parts too. Otherwise it is the same for the whole song at each volume.
+// The bass then goes by the music just now instead of by the loud parts, so there the two are the same.
+const LOUD=loud.db,MEAN=follow.reduce((a,b)=>a+b)/follow.length,dynamic=id=>$(id).getAttribute('aria-checked')=='true';
+const liftAt=t=>{const l=+$('level').value,a=+$('age').value,g=gains(l+(dynamic('dynamicTreble')?heardAt(t):MEAN),a);return [gains(l+(dynamic('dynamicBass')?heardAt(t)-LOUD:0),a)[0],g[1],g[2]]};
+// The whole song at once, bass and treble: as recorded, and on top of it what is added at each moment.
 let wholeKey='';
 const whole=()=>{
-  const el=$('whole'),W=el.clientWidth,H=el.clientHeight,l=+$('level').value,a=+$('age').value,base=H-28,TOP=22,unit=(base-TOP)/40,key=[W,H,l,a]+'';
-  $('head').setAttribute('x',clock%LONG/LONG*W-1.5);
+  const W=strips[0].clientWidth,H=strips[0].clientHeight,l=+$('level').value,a=+$('age').value,base=H-28,TOP=14,unit=(base-TOP)/41,key=[W,H,l,a,dynamic('dynamicBass'),dynamic('dynamicTreble')]+'';
+  for(const e of strips)e.querySelector('.head').setAttribute('x',clock%LONG/LONG*W-1.5);
   if(key==wholeKey)return;wholeKey=key;
-  el.setAttribute('viewBox',`0 0 ${W} ${H}`);$('head').setAttribute('y',TOP-6);$('head').setAttribute('height',base-TOP+6);
-  const n=W<600?56:112,step=W/n,w=step*.5,add=t=>{const g=gains(l+heardAt(t),a);return g[1]+g[2]};let d='';const out=[],within=[];
-  const level=t=>{let v=0;for(let k=-3;k<4;k++)v+=passage(((t+k*.12)/BEAT/4+BARS)%BARS).db/7;return v+25};
-  for(let i=0;i<n;i++){const t=(i+.5)/n*LONG,x=(i+.5)*step,v=passage(t/BEAT/4%BARS).db+25-[1,7,3.5,9,1.8,6,3,10][(i*(W<600?2:1)+(i>>3))%8];d+=pill(x,w,base-Math.max(1.5,v)*unit,base)}
-  for(let i=0;i<=140;i++){const t=Math.min(LONG-.01,i/140*LONG),x=i/140*W,v=level(t)+.6;within.push([x,base-v*unit]);out.push([x,base-(v+add(t))*unit])}
-  $('past').setAttribute('d',d);$('held').setAttribute('d',smooth(within)+`V${base}H0Z`);$('lifted').setAttribute('d',smooth(out)+`V${base}H0Z`);
-  const soft=add(3.4*4*BEAT),hard=add(10.5*4*BEAT);
-  $('parts').innerHTML=[[2,'Quiet',soft],[8.5,'Loud',hard],[12.5,'Quiet',add(13.8*4*BEAT)]].map(([b,t,v])=>`<text x="${(b/BARS*W).toFixed(1)}" y="${H-7}"><tspan fill="#e3b3b4">${t} </tspan><tspan fill="#fff" font-weight="600">${plus(v)}</tspan></text>`).join('');
-  $('range').textContent=soft<.5?'as it is recorded':`quiet and loud are ${(20-soft+hard).toFixed(0)} dB apart instead of 20`};
-const goal=()=>{const l=+$('level').value,a=+$('age').value,g=gains(l+heardAt(clock),a);return [gains(l,a)[0],g[1],g[2]]};
+  const n=W<420?48:72,step=W/n,w=step*.5,level=t=>{let v=0;for(let k=-3;k<4;k++)v+=passage(((t+k*.12)/BEAT/4+BARS)%BARS).db/7;return v+25};
+  strips.forEach((el,which)=>{
+    const add=t=>{const g=liftAt(t);return which?g[1]+g[2]:g[0]},put=(c,k,v)=>el.querySelector(c).setAttribute(k,v);let d='';const out=[],within=[],beats=which?[1,7,3.5,9,1.8,6,3,10]:[1,8,5,2.5,9,1.5,6,4];
+    for(let i=0;i<n;i++){const t=(i+.5)/n*LONG,v=passage(t/BEAT/4%BARS).db+25-beats[(i+(i>>3))%8];d+=pill((i+.5)*step,w,base-Math.max(1.5,v)*unit,base)}
+    for(let i=0;i<=140;i++){const t=Math.min(LONG-.01,i/140*LONG),x=i/140*W,v=level(t)+.6;within.push([x,base-v*unit]);out.push([x,base-(v+add(t))*unit])}
+    el.setAttribute('viewBox',`0 0 ${W} ${H}`);put('.head','y',TOP-6);put('.head','height',base-TOP+6);
+    put('.past','d',d);put('.held','d',smooth(within)+`V${base}H0Z`);put('.lifted','d',smooth(out)+`V${base}H0Z`);
+    const soft=add(3.4*4*BEAT),hard=add(10.5*4*BEAT),apart=Math.round(20-soft+hard);
+    el.querySelector('.parts').innerHTML=[[2,'Quiet',soft],[8.5,'Loud',hard],[12.1,'Quiet',add(13.8*4*BEAT)]].map(([b,t,v])=>`<text x="${(b/BARS*W).toFixed(1)}" y="${H-7}"><tspan fill="#e3b3b4">${t} </tspan><tspan fill="#fff" font-weight="600">${plus(v)}</tspan></text>`).join('');
+    const on=dynamic(which?'dynamicTreble':'dynamicBass'),say=soft<.5?(which?'No treble lift at 20.':'No bass lift at this volume.'):on?'Correction also depends on quiet and loud parts of the music. '+(which?(apart<20?`They are ${apart} dB apart instead of 20.`:''):'Soft parts get fuller than they were mixed, which is a matter of taste.'):which?'Correction depends on volume and age only.':'Correction depends on the volume only.';
+    const note=$(which?'trebleNote':'bassNote');if(note.textContent!=say)note.textContent=say})};
+const goal=()=>liftAt(clock);
 const sound=dt=>{
   const n=Math.max(26,Math.min(64,Math.round(svg.clientWidth/19))),p=passage(clock/BEAT/4%BARS),l=+$('level').value;
   if(levels.length!=n)levels=Array(n).fill(20);
@@ -252,9 +268,10 @@ $('play').addEventListener('click',()=>play(!playing));
 for(const id of['level','age'])$(id).addEventListener('input',move);
 for(let i=0;i<40;i++)sound(.05);
 play(!still.matches);wake();
-const looks=new IntersectionObserver(e=>{for(const x of e)x.target.dataset.in=x.isIntersecting?1:'';seen=!!(svg.dataset.in||$('whole').dataset.in);wake()});looks.observe(svg);looks.observe($('whole'));
-const watch=new ResizeObserver(()=>{if(!playing)sound(9);paint()});watch.observe(svg);watch.observe($('whole'));
-$('whole').addEventListener('click',e=>{const r=$('whole').getBoundingClientRect();clock=(e.clientX-r.left)/r.width*LONG;move()});
+const looks=new IntersectionObserver(e=>{for(const x of e)x.target.dataset.in=x.isIntersecting?1:'';seen=!!(svg.dataset.in||strips.some(e=>e.dataset.in));wake()});looks.observe(svg);strips.forEach(e=>looks.observe(e));
+const watch=new ResizeObserver(()=>{if(!playing)sound(9);paint()});watch.observe(svg);strips.forEach(e=>watch.observe(e));
+for(const e of strips)e.addEventListener('click',x=>{const r=e.getBoundingClientRect();clock=(x.clientX-r.left)/r.width*LONG;move()});
+for(const id of['dynamicBass','dynamicTreble'])$(id).addEventListener('click',()=>{$(id).setAttribute('aria-checked',!dynamic(id));move()});
 }
 </script>
 </body>
