@@ -69,6 +69,8 @@ footer{border-top:1px solid #7d3448;padding-block:22px 40px}
 .through h2{font-size:1.15rem;letter-spacing:0;line-height:1.4}
 #whole{display:block;width:100%;height:172px;margin-top:6px;cursor:pointer}
 .key{display:inline-block;width:.75em;height:.75em;border-radius:3px;margin-right:.35em;background:var(--pink)}.key.red{background:#ff5a3c}
+.ramp{display:block;width:100%;height:52px;margin-bottom:-17px}
+.panel input{position:relative}
 </style>
 </head>
 <body>
@@ -83,13 +85,13 @@ footer{border-top:1px solid #7d3448;padding-block:22px 40px}
 <svg id="picture" role="img" aria-label="A made-up song as bars, from deep bass on the left to the highest treble on the right. The red envelope around them is what EarPerfect adds."></svg>
 <div class="ground"><div class="in panel">
   <div><label for="level">Volume <output id="levelOut" for="level"></output></label>
-  <input id="level" type="range" min="50" max="85" value="65"></div>
+  <svg class="ramp" id="levelRamp" aria-hidden="true"></svg><input id="level" type="range" min="50" max="85" value="65"></div>
   <div><label for="age">Age <output id="ageOut" for="age"></output></label>
-  <input id="age" type="range" min="20" max="70" value="55"></div>
+  <svg class="ramp" id="ageRamp" aria-hidden="true"></svg><input id="age" type="range" min="20" max="70" value="55"></div>
   <div class="through"><h2>The treble through the whole song: <span id="range"></span></h2>
   <svg id="whole" role="img" aria-label="The treble from the beginning to the end of the song. The red envelope is wider in the quiet parts than in the loud part."></svg></div>
   <div class="song"><button id="play" type="button">Pause the song</button>
-  <p class="note"><span class="key red"></span>Red is what EarPerfect adds: more when the song is quiet, less when it is loud. A made-up song, shown without sound. Calculated from the present design with the largest lift, 10 dB. You will be able to choose less, and the design may still change.</p></div>
+  <p class="note"><span class="key red"></span>Red is what EarPerfect adds. It narrows as the music gets louder. The dotted line is how far it reaches at the lowest volume. A made-up song, shown without sound and calculated with the largest lift, 10 dB. The design may still change.</p></div>
 </div></div>
 
 <section class="in why">
@@ -159,7 +161,7 @@ const gains=(level,age)=>{
   return [bass,at(1)*k,at(2)*k]};
 const NS=120,freq=i=>20*1000**(i/NS);
 const svg=$('picture');
-svg.innerHTML='<path id="caps" fill="#e0341c"/><path id="inside" fill="#f0aaa4"/><path id="bars" fill="#4a0d22"/><rect id="floor" x="0" fill="#4a0d22"/><g font-size="17" id="names"><text id="n0"/><text id="n1" text-anchor="middle"/><text id="n2" text-anchor="end"/></g>';
+svg.innerHTML='<path id="most" fill="none" stroke="#c4442f" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/><path id="caps" fill="#e0341c"/><path id="inside" fill="#f0aaa4"/><path id="bars" fill="#4a0d22"/><rect id="floor" x="0" fill="#4a0d22"/><g font-size="17" id="names"><text id="n0"/><text id="n1" text-anchor="middle"/><text id="n2" text-anchor="end"/></g>';
 $('whole').innerHTML='<path id="lifted" fill="#f0482c"/><path id="held" fill="#7a2a40"/><path id="past" fill="#f7c6c0"/><rect id="head" width="3" rx="1.5" fill="#fff"/><g id="parts" font-size="16" text-anchor="middle"></g>';
 
 // A made-up song of 14 bars: what each part plays, and how loud each passage is.
@@ -188,16 +190,26 @@ const plus=v=>v<.5?'as it is':'+'+Math.round(v)+' dB';
 const paint=()=>{
   if(!now||!levels.length)return;
   const W=svg.clientWidth,side=document.querySelector('.name').getBoundingClientRect().left,H=svg.clientHeight,base=H-44,FLOOR=12,unit=(base-8)/80;
-  const all=f=>shelf(1,125,now[0],.4,f)+shelf(0,2000,now[1],.71,f)+shelf(0,6300,now[2],.71,f),mid=all(1000),lift=f=>all(f)-mid;
+  const curve=g=>{const all=f=>shelf(1,125,g[0],.4,f)+shelf(0,2000,g[1],.71,f)+shelf(0,6300,g[2],.71,f),mid=all(1000);return f=>all(f)-mid},lift=curve(now),most=curve(gains(50,+$('age').value));
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
   const n=levels.length,step=W/n,w=step*.5,at=i=>hold[Math.max(0,Math.min(n-1,i))];let d='';
   levels.forEach((v,i)=>d+=pill((i+.5)*step,w,base-Math.max(4,(v-FLOOR)*unit),base));
   // The envelope: how far the song reaches in each part of the sound, and outside it what is added there.
-  const reach=levels.map((v,i)=>Math.max(v+1.5,(at(i-2)+2*at(i-1)+3*at(i)+2*at(i+1)+at(i+2))/9+1.5)),far=add=>smooth([[0,0],...reach.map((v,i)=>[(i+.5)*step,i]),[W,n-1]].map(([x,i])=>[x,base-(Math.max(2,reach[i]-FLOOR)+(add?Math.max(0,lift(20*1000**((x/W)))):0))*unit]))+`V${base+1}H0Z`;
-  $('bars').setAttribute('d',d);$('inside').setAttribute('d',far(0));$('caps').setAttribute('d',far(1));
+  const reach=levels.map((v,i)=>Math.max(v+1.5,(at(i-2)+2*at(i-1)+3*at(i)+2*at(i+1)+at(i+2))/9+1.5)),far=add=>smooth([[0,0],...reach.map((v,i)=>[(i+.5)*step,i]),[W,n-1]].map(([x,i])=>[x,base-(Math.max(2,reach[i]-FLOOR)+(add?Math.max(0,add(20*1000**(x/W))):0))*unit])),close=`V${base+1}H0Z`;
+  $('bars').setAttribute('d',d);$('inside').setAttribute('d',far(0)+close);$('caps').setAttribute('d',far(lift)+close);$('most').setAttribute('d',far(most));
   const fl=$('floor');fl.setAttribute('y',base-.5);fl.setAttribute('width',W);fl.setAttribute('height',60);
   say('n0',side,H-14,W<600?'Bass':'Deep bass',plus(lift(30)));say('n1',W/2,H-14,'Voices','as they are');say('n2',W-side,H-14,'Treble',plus(lift(14000)));
-  whole()};
+  ramps();whole()};
+// Over each slider: how much is added at every place on it.
+let rampKey='';
+const ramps=()=>{
+  const l=+$('level').value,a=+$('age').value,W=$('levelRamp').clientWidth;if(rampKey==[l,a,W]+'')return;rampKey=[l,a,W]+'';
+  const treble=(l,a)=>{const g=gains(l,a);return g[1]+g[2]};
+  for(const[id,lo,hi,v,f]of[['level',50,85,l,x=>(gains(x,a)[0]+treble(x,a))*.55],['age',20,70,a,x=>treble(l,x)]]){
+    const el=$(id+'Ramp'),H=52,base=H-6,at=x=>15+(x-lo)/(hi-lo)*(W-30),y=x=>base-f(x)*4;let d=`M${at(lo)} ${base}`;
+    for(let i=0;i<=50;i++){const x=lo+(hi-lo)*i/50;d+=`L${at(x).toFixed(1)} ${y(x).toFixed(1)}`}
+    el.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    el.innerHTML=`<path d="${d}L${at(hi)} ${base}Z" fill="#f0482c"/><rect x="${at(v)-1.5}" y="${y(v)-5}" width="3" height="${base-y(v)+5}" rx="1.5" fill="#fff"/>`}};
 // The whole song at once: the treble as it is recorded, and on top of it what is added at each moment.
 let wholeKey='';
 const whole=()=>{
