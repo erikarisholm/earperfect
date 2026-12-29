@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>EarPerfect</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="EarPerfect is a control for music, now being made. It lifts the bass that fades when you play quietly and, if you like, the treble that fades with age.">
+<meta name="description" content="EarPerfect is a control for music, now being made. It gives more bass when you turn down and, if you like, a brighter treble set by age.">
 <link rel="canonical" href="https://earperfect.com/">
 <meta property="og:title" content="EarPerfect">
 <meta property="og:description" content="Music that stays full when you turn it down. A loudness control for music, now being made.">
@@ -76,7 +76,7 @@ footer{border-top:1px solid #7d3448;padding-block:22px 40px}
   <div class="name" role="img" aria-label="EarPerfect"><svg viewBox="8.5 0 80 100" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="14"><path stroke="#4a0d22" d="M38 54H74Q80 54 80 47C82 24 68 8 49 8C28 8 16 25 17 45C18 62 30 66 32 80C34 94 52 97 60 84"/><path stroke-width="10" stroke="#e0341c" d="M37.5 38C39 26 54 22 62 32"/></g></svg>arPerfect</div>
   <div class="say">
     <h1>Music that stays full when you turn it down</h1>
-    <p>EarPerfect is a control for music, now being made. It lifts the bass that fades when you play quietly and, if you like, the treble that fades with age.</p>
+    <p>EarPerfect is a control for music, now being made. It gives more bass when you turn down and, if you like, a brighter treble set by age.</p>
   </div>
 </header>
 <main>
@@ -89,7 +89,7 @@ footer{border-top:1px solid #7d3448;padding-block:22px 40px}
   <div class="through"><h2>The treble through the whole song: <span id="range"></span></h2>
   <svg id="whole" role="img" aria-label="The treble from the beginning to the end of the song. The red envelope is wider in the quiet parts than in the loud part."></svg></div>
   <div class="song"><button id="play" type="button">Pause the song</button>
-  <p class="note"><span class="key red"></span>Red is what EarPerfect adds: more when the song is quiet, less when it is loud. A made-up song, shown without sound and calculated from the present design, which may still change.</p></div>
+  <p class="note"><span class="key red"></span>Red is what EarPerfect adds: more when the song is quiet, less when it is loud. A made-up song, shown without sound. Calculated from the present design with the largest lift, 10 dB. You will be able to choose less, and the design may still change.</p></div>
 </div></div>
 
 <section class="in why">
@@ -155,7 +155,7 @@ const slopes=[[20,0,0],[30,.0034,.0117],[40,.0141,.0469],[50,.0337,.1105],[60,.0
 const gains=(level,age)=>{
   let bass=.537*Math.max(0,80-level);bass/=soft(bass);
   const i=Math.min(4,Math.floor((age-20)/10)),t=(age-slopes[i][0])/10,at=k=>slopes[i][k]+(slopes[i+1][k]-slopes[i][k])*t;
-  const k=(114.6-Math.max(50,level))/soft((at(1)+at(2))*64.6);
+  const p=(at(1)+at(2))*64.6,k=(114.6-Math.max(50,level))*(p>.001?MAX*(1-Math.exp(-p/MAX))/p:1);
   return [bass,at(1)*k,at(2)*k]};
 const NS=120,freq=i=>20*1000**(i/NS);
 const svg=$('picture');
@@ -188,7 +188,7 @@ const plus=v=>v<.5?'as it is':'+'+Math.round(v)+' dB';
 const paint=()=>{
   if(!now||!levels.length)return;
   const W=svg.clientWidth,side=document.querySelector('.name').getBoundingClientRect().left,H=svg.clientHeight,base=H-44,FLOOR=12,unit=(base-8)/80;
-  const lift=f=>shelf(1,125,now[0],.4,f)+shelf(0,2000,now[1],.71,f)+shelf(0,6300,now[2],.71,f);
+  const all=f=>shelf(1,125,now[0],.4,f)+shelf(0,2000,now[1],.71,f)+shelf(0,6300,now[2],.71,f),mid=all(1000),lift=f=>all(f)-mid;
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
   const n=levels.length,step=W/n,w=step*.5,at=i=>hold[Math.max(0,Math.min(n-1,i))];let d='';
   levels.forEach((v,i)=>d+=pill((i+.5)*step,w,base-Math.max(4,(v-FLOOR)*unit),base));
