@@ -32,7 +32,7 @@ a:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:
 .name svg{height:.97em;width:auto;overflow:visible;margin-right:.03em;vertical-align:-.235em}
 .say{display:grid;gap:18px;padding-top:clamp(14px,4vh,44px)}
 .say p{font-size:1.2rem;line-height:1.45}
-#picture{display:block;width:100%;height:clamp(210px,36vh,360px);margin-top:8px}
+#picture{display:block;width:100%;height:clamp(250px,40vh,420px);margin-top:0}
 .ground{background:var(--wine);color:var(--pale)}
 .panel{display:grid;grid-template-columns:1fr 1fr;gap:22px 56px;padding-block:8px 40px}
 label{display:flex;justify-content:space-between;gap:16px;font-size:1.15rem;font-weight:600}
@@ -59,7 +59,16 @@ figcaption{font-size:.94rem;margin-top:16px;max-width:38em}
 .last p{margin-top:16px}
 footer p{max-width:none}
 footer{border-top:1px solid #7d3448;padding-block:22px 40px}
-@media(max-width:760px){.why,.three,.last{grid-template-columns:1fr}.panel{grid-template-columns:1fr;gap:10px}#picture{height:230px}}
+@media(max-width:760px){.why,.three,.last{grid-template-columns:1fr}.panel{grid-template-columns:1fr;gap:10px}#picture{height:250px}}
+.song{grid-column:1/-1;display:flex;gap:14px 28px;align-items:center;flex-wrap:wrap}
+.song .note{flex:1 1 20em}
+.song button{font:600 1rem Familjen,"Helvetica Neue",Arial,sans-serif;color:var(--pale);background:none;border:1.5px solid #a8566a;border-radius:99px;min-height:44px;min-width:10.5em;padding:0 20px;cursor:pointer}
+.song button:hover{background:#6b2239}
+.song button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.through{grid-column:1/-1}
+.through h2{font-size:1.15rem;letter-spacing:0;line-height:1.4}
+#whole{display:block;width:100%;height:172px;margin-top:6px;cursor:pointer}
+.key{display:inline-block;width:.75em;height:.75em;border-radius:3px;margin-right:.35em;background:var(--pink)}.key.red{background:#ff5a3c}
 </style>
 </head>
 <body>
@@ -71,13 +80,16 @@ footer{border-top:1px solid #7d3448;padding-block:22px 40px}
   </div>
 </header>
 <main>
-<svg id="picture" role="img" aria-label="Curve of how much EarPerfect lifts the sound, from deep bass on the left to the highest treble on the right"></svg>
+<svg id="picture" role="img" aria-label="A made-up song as bars, from deep bass on the left to the highest treble on the right. The red envelope around them is what EarPerfect adds."></svg>
 <div class="ground"><div class="in panel">
   <div><label for="level">Volume <output id="levelOut" for="level"></output></label>
-  <input id="level" type="range" min="50" max="85" value="60"></div>
+  <input id="level" type="range" min="50" max="85" value="65"></div>
   <div><label for="age">Age <output id="ageOut" for="age"></output></label>
-  <input id="age" type="range" min="20" max="70" value="45"></div>
-  <p class="note">Move the sliders. The higher the edge, the more that part of the sound is lifted. The curve is calculated from the present design, and may change before EarPerfect is finished.</p>
+  <input id="age" type="range" min="20" max="70" value="55"></div>
+  <div class="through"><h2>The treble through the whole song: <span id="range"></span></h2>
+  <svg id="whole" role="img" aria-label="The treble from the beginning to the end of the song. The red envelope is wider in the quiet parts than in the loud part."></svg></div>
+  <div class="song"><button id="play" type="button">Pause the song</button>
+  <p class="note"><span class="key red"></span>Red is what EarPerfect adds: more when the song is quiet, less when it is loud. A made-up song, shown without sound and calculated from the present design, which may still change.</p></div>
 </div></div>
 
 <section class="in why">
@@ -143,34 +155,94 @@ const slopes=[[20,0,0],[30,.0034,.0117],[40,.0141,.0469],[50,.0337,.1105],[60,.0
 const gains=(level,age)=>{
   let bass=.537*Math.max(0,80-level);bass/=soft(bass);
   const i=Math.min(4,Math.floor((age-20)/10)),t=(age-slopes[i][0])/10,at=k=>slopes[i][k]+(slopes[i+1][k]-slopes[i][k])*t;
-  const k=(114.6-level)/soft((at(1)+at(2))*64.6);
+  const k=(114.6-Math.max(50,level))/soft((at(1)+at(2))*64.6);
   return [bass,at(1)*k,at(2)*k]};
 const NS=120,freq=i=>20*1000**(i/NS);
 const svg=$('picture');
-let now=null,frame=0;
+svg.innerHTML='<path id="caps" fill="#e0341c"/><path id="inside" fill="#f0aaa4"/><path id="bars" fill="#4a0d22"/><rect id="floor" x="0" fill="#4a0d22"/><g font-size="17" id="names"><text id="n0"/><text id="n1" text-anchor="middle"/><text id="n2" text-anchor="end"/></g>';
+$('whole').innerHTML='<path id="lifted" fill="#f0482c"/><path id="held" fill="#7a2a40"/><path id="past" fill="#f7c6c0"/><rect id="head" width="3" rx="1.5" fill="#fff"/><g id="parts" font-size="16" text-anchor="middle"></g>';
+
+// A made-up song of 14 bars: what each part plays, and how loud each passage is.
+const BEAT=60/92,BARS=14,near=(f,c,w)=>Math.exp(-((Math.log2(f/c)/w)**2)),fade=(t,d)=>t<0?0:Math.exp(-t/d);
+const quiet={db:-15,drums:0,bass:.35,voice:1,pad:.8,hat:.25},middle={db:-6,drums:.75,bass:.8,voice:1,pad:.6,hat:.7},loud={db:5,drums:1,bass:1,voice:1,pad:1,hat:1};
+const passage=b=>b<4?quiet:b<6?middle:b<11?loud:quiet;
+const tune=[220,262,330,294,262,0,247,294,392,330,294,262,0,0,220,0],low=[55,55,82,55,65,65,98,73];
+const song=(f,t,p)=>{
+  const beat=t/BEAT%(BARS*4),i=Math.floor(beat*2),h=(beat*2-i)*BEAT/2,q=Math.floor(beat),in4=beat%4;
+  const kick=Math.min(...[0,2.5].map(k=>in4>=k?in4-k:9))*BEAT,snare=beat%2>=1?(beat%2-1)*BEAT:9;
+  const m=tune[Math.floor(beat/1)%16],vt=(beat%1)*BEAT,v=m?Math.min(1,vt*12)*fade(vt,.7):0,b=low[Math.floor(beat/2)%8];
+  let y=.07+.24*p.pad*near(f,500,2.2)*(1+.3*Math.sin(t*1.3+f/300));
+  y+=p.drums*(.75*fade(kick,.17)*near(f,55,.75)+.5*fade(snare,.13)*(near(f,210,.8)+.8*near(f,3600,1.4)));
+  y+=p.bass*.6*fade(h,.5)*(near(f,b,.42)+.5*near(f,b*2,.35));
+  y+=p.hat*(i%2?.5:.32)*fade(h,.07)*near(f,9500,.9);
+  if(m)y+=p.voice*v*(.5*near(f,m,.3)+.42*near(f,m*2,.25)+.36*near(f,m*3,.2)+.3*near(f,2700,.7)+.12*near(f,7000,.6));
+  return 1-Math.exp(-1.75*y)};
+// The treble follows the song, quickly up and slowly down, as in the design. Twice round, so that the end meets the beginning.
+const LONG=BARS*4*BEAT,STEP=.05,follow=(()=>{let h=0;const all=[];for(let k=0;k<2*LONG/STEP;k++){const to=passage(k*STEP/BEAT/4%BARS).db;h+=(to-h)*(1-Math.exp(-STEP/(to>h?1.2:7.1)));all.push(h)}return all.slice(-Math.floor(LONG/STEP))})();
+const heardAt=t=>follow[Math.floor(t%LONG/STEP)%follow.length];
+let now=null,frame=0,last=0,clock=13.4,levels=[],hold=[],playing=true,seen=true;
+const pill=(x,w,top,foot)=>{const r=Math.min(w/2,(foot-top)/2),f=v=>v.toFixed(1);return `M${f(x-w/2)} ${f(foot)}V${f(top+r)}Q${f(x-w/2)} ${f(top)} ${f(x)} ${f(top)}T${f(x+w/2)} ${f(top+r)}V${f(foot)}Z`};
+const say=(id,x,y,name,v)=>{const t=$(id);t.setAttribute('x',x);t.setAttribute('y',y);const k=name+v;if(t.dataset.k!=k){t.dataset.k=k;t.innerHTML=`<tspan fill="#e3b3b4">${name} </tspan><tspan fill="#fff" font-weight="600">${v}</tspan>`}};
+const smooth=p=>{let d=`M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;for(let i=1;i<p.length;i++){const m=(p[i-1][0]+p[i][0])/2;d+=`C${m.toFixed(1)} ${p[i-1][1].toFixed(1)} ${m.toFixed(1)} ${p[i][1].toFixed(1)} ${p[i][0].toFixed(1)} ${p[i][1].toFixed(1)}`}return d};
+const plus=v=>v<.5?'as it is':'+'+Math.round(v)+' dB';
 const paint=()=>{
-  const W=svg.clientWidth,name=document.querySelector('.name'),side=name.getBoundingClientRect().left,H=svg.clientHeight,base=H-46,unit=(base-34)/10.5,x=i=>i/NS*W;
-  const line=(g)=>Array.from({length:NS+1},(_,i)=>{const f=freq(i);return [x(i),base-unit*(shelf(1,125,g[0],.4,f)+shelf(0,2000,g[1],.71,f)+shelf(0,6300,g[2],.71,f))]});
-  const path=p=>'M'+p.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(1)).join('L');
-  const edge=line(now),steps=[.25,.5,.75].map(k=>`<path d="${path(line(now.map(v=>v*k)))}" fill="none" stroke="#a8566a" stroke-width="1.5"/>`).join('');
-  const word=(i,t,a)=>`<text x="${a=='start'?side:a=='end'?W-side:x(i)}" y="${H-14}" text-anchor="${a}" fill="#fbe3df" font-size="16">${t}</text>`;
-  const db=(i,a)=>{const v=(base-edge[i][1])/unit,px=a=='start'?side:W-side;return `<text x="${px}" y="${Math.min(edge[i][1],edge[a=='start'?0:NS][1])-12}" text-anchor="${a}" fill="#4a0d22" font-size="20" font-weight="600">${v<.5?'As it is':'+'+Math.round(v)+' dB'}</text>`};
+  if(!now||!levels.length)return;
+  const W=svg.clientWidth,side=document.querySelector('.name').getBoundingClientRect().left,H=svg.clientHeight,base=H-44,FLOOR=12,unit=(base-8)/80;
+  const lift=f=>shelf(1,125,now[0],.4,f)+shelf(0,2000,now[1],.71,f)+shelf(0,6300,now[2],.71,f);
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
-  svg.innerHTML=`<path d="${path(edge)}L${W} ${H+2}L0 ${H+2}Z" fill="#4a0d22"/>${steps}<path d="${path(edge)}" fill="none" stroke="#e0341c" stroke-width="5"/>`
-   +word(0,'Deep bass','start')+word(NS*.53,'Voices','middle')+word(NS,'Treble','end')+db(0,'start')+db(NS,'end')};
+  const n=levels.length,step=W/n,w=step*.5,at=i=>hold[Math.max(0,Math.min(n-1,i))];let d='';
+  levels.forEach((v,i)=>d+=pill((i+.5)*step,w,base-Math.max(4,(v-FLOOR)*unit),base));
+  // The envelope: how far the song reaches in each part of the sound, and outside it what is added there.
+  const reach=levels.map((v,i)=>Math.max(v+1.5,(at(i-2)+2*at(i-1)+3*at(i)+2*at(i+1)+at(i+2))/9+1.5)),far=add=>smooth([[0,0],...reach.map((v,i)=>[(i+.5)*step,i]),[W,n-1]].map(([x,i])=>[x,base-(Math.max(2,reach[i]-FLOOR)+(add?Math.max(0,lift(20*1000**((x/W)))):0))*unit]))+`V${base+1}H0Z`;
+  $('bars').setAttribute('d',d);$('inside').setAttribute('d',far(0));$('caps').setAttribute('d',far(1));
+  const fl=$('floor');fl.setAttribute('y',base-.5);fl.setAttribute('width',W);fl.setAttribute('height',60);
+  say('n0',side,H-14,W<600?'Bass':'Deep bass',plus(lift(30)));say('n1',W/2,H-14,'Voices','as they are');say('n2',W-side,H-14,'Treble',plus(lift(14000)));
+  whole()};
+// The whole song at once: the treble as it is recorded, and on top of it what is added at each moment.
+let wholeKey='';
+const whole=()=>{
+  const el=$('whole'),W=el.clientWidth,H=el.clientHeight,l=+$('level').value,a=+$('age').value,base=H-28,TOP=22,unit=(base-TOP)/40,key=[W,H,l,a]+'';
+  $('head').setAttribute('x',clock%LONG/LONG*W-1.5);
+  if(key==wholeKey)return;wholeKey=key;
+  el.setAttribute('viewBox',`0 0 ${W} ${H}`);$('head').setAttribute('y',TOP-6);$('head').setAttribute('height',base-TOP+6);
+  const n=W<600?56:112,step=W/n,w=step*.5,add=t=>{const g=gains(l+heardAt(t),a);return g[1]+g[2]};let d='';const out=[],within=[];
+  const level=t=>{let v=0;for(let k=-3;k<4;k++)v+=passage(((t+k*.12)/BEAT/4+BARS)%BARS).db/7;return v+25};
+  for(let i=0;i<n;i++){const t=(i+.5)/n*LONG,x=(i+.5)*step,v=passage(t/BEAT/4%BARS).db+25-[1,7,3.5,9,1.8,6,3,10][(i*(W<600?2:1)+(i>>3))%8];d+=pill(x,w,base-Math.max(1.5,v)*unit,base)}
+  for(let i=0;i<=140;i++){const t=Math.min(LONG-.01,i/140*LONG),x=i/140*W,v=level(t)+.6;within.push([x,base-v*unit]);out.push([x,base-(v+add(t))*unit])}
+  $('past').setAttribute('d',d);$('held').setAttribute('d',smooth(within)+`V${base}H0Z`);$('lifted').setAttribute('d',smooth(out)+`V${base}H0Z`);
+  const soft=add(3.4*4*BEAT),hard=add(10.5*4*BEAT);
+  $('parts').innerHTML=[[2,'Quiet',soft],[8.5,'Loud',hard],[12.5,'Quiet',add(13.8*4*BEAT)]].map(([b,t,v])=>`<text x="${(b/BARS*W).toFixed(1)}" y="${H-7}"><tspan fill="#e3b3b4">${t} </tspan><tspan fill="#fff" font-weight="600">${plus(v)}</tspan></text>`).join('');
+  $('range').textContent=soft<.5?'as it is recorded':`quiet and loud are ${(20-soft+hard).toFixed(0)} dB apart instead of 20`};
+const goal=()=>{const l=+$('level').value,a=+$('age').value,g=gains(l+heardAt(clock),a);return [gains(l,a)[0],g[1],g[2]]};
+const sound=dt=>{
+  const n=Math.max(26,Math.min(64,Math.round(svg.clientWidth/19))),p=passage(clock/BEAT/4%BARS),l=+$('level').value;
+  if(levels.length!=n)levels=Array(n).fill(20);
+  levels=levels.map((v,i)=>{const to=l+p.db-32+34*song(20*1000**((i+.5)/n),clock,p);return to>v?v+(to-v)*Math.min(1,dt*30):v+(to-v)*Math.min(1,dt*7)});
+  if(hold.length!=n)hold=[...levels];
+  hold=hold.map((v,i)=>{const to=levels[i];return v+(to-v)*Math.min(1,dt*(to>v?14:.9))})};
+const tick=t=>{
+  frame=0;const dt=Math.min(.05,(t-last)/1000||.016);last=t;
+  if(playing){clock+=dt;sound(dt)}
+  const g=goal();let far=0;now=now.map((v,i)=>{const d=g[i]-v;far=Math.max(far,Math.abs(d));return v+d*(1-Math.exp(-dt*14))});
+  paint();if(seen&&(playing||far>.02))frame=requestAnimationFrame(tick)};
+const wake=()=>{if(!frame&&seen){last=performance.now();frame=requestAnimationFrame(tick)}};
 const words=l=>l<56?'very quiet':l<66?'quiet':l<75?'normal':l<80?'fairly loud':'loud';
 const still=matchMedia('(prefers-reduced-motion: reduce)');
 const move=()=>{
-  const l=+$('level').value,a=+$('age').value,goal=gains(l,a);
+  const l=+$('level').value,a=+$('age').value;
   $('levelOut').textContent=`${l} dB, ${words(l)}`;$('ageOut').textContent=a==20?'20, no treble lift':a;
   $('level').setAttribute('aria-valuetext',$('levelOut').textContent);
-  cancelAnimationFrame(frame);
-  if(!now||still.matches){now=goal;paint();return}
-  const step=()=>{let far=0;now=now.map((v,i)=>{const d=goal[i]-v;far=Math.max(far,Math.abs(d));return v+d*.22});if(far<.02)now=goal;paint();if(far>=.02)frame=requestAnimationFrame(step)};
-  step()};
+  if(!playing)for(let i=0;i<40;i++)sound(.05);
+  if(!now||still.matches&&!playing){now=goal();paint();return}
+  wake()};
+const play=on=>{playing=on;$('play').textContent=on?'Pause the song':'Let the song play';move()};
+$('play').addEventListener('click',()=>play(!playing));
 for(const id of['level','age'])$(id).addEventListener('input',move);
-move();
-const watch=new ResizeObserver(paint);watch.observe(svg);
+for(let i=0;i<40;i++)sound(.05);
+play(!still.matches);wake();
+const looks=new IntersectionObserver(e=>{for(const x of e)x.target.dataset.in=x.isIntersecting?1:'';seen=!!(svg.dataset.in||$('whole').dataset.in);wake()});looks.observe(svg);looks.observe($('whole'));
+const watch=new ResizeObserver(()=>{if(!playing)sound(9);paint()});watch.observe(svg);watch.observe($('whole'));
+$('whole').addEventListener('click',e=>{const r=$('whole').getBoundingClientRect();clock=(e.clientX-r.left)/r.width*LONG;move()});
 }
 </script>
 </body>
