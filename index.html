@@ -53,7 +53,7 @@ input::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:var(
 figcaption{font-size:.94rem;margin-top:16px;max-width:38em}
 .pale{background:var(--pale)}
 .does{padding-block:clamp(52px,8vw,96px)}
-.three{display:grid;grid-template-columns:repeat(3,1fr);gap:32px 48px;margin-top:36px}
+.three{display:grid;grid-template-columns:repeat(2,1fr);gap:32px 48px;margin-top:36px}
 .three p{margin-top:8px}
 .last{display:grid;grid-template-columns:1fr 1fr;gap:36px 7vw;padding-block:clamp(48px,7vw,88px)}
 .last p{margin-top:16px}
@@ -85,7 +85,7 @@ footer{border-top:1px solid #7d3448;padding-block:22px 40px}
   <div class="name" role="img" aria-label="EarPerfect"><svg viewBox="8.5 0 80 100" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="14"><path stroke="#4a0d22" d="M38 54H74Q80 54 80 47C82 24 68 8 49 8C28 8 16 25 17 45C18 62 30 66 32 80C34 94 52 97 60 84"/><path stroke-width="10" stroke="#e0341c" d="M37.5 38C39 26 54 22 62 32"/></g></svg>arPerfect</div>
   <div class="say">
     <h1>Music that stays full when you turn it down</h1>
-    <p>EarPerfect is a control for music, now being made. It gives more bass when you turn down and, if you like, a brighter treble set by age and level.</p>
+    <p>EarPerfect is an equalizer for music that follows the volume and your age, now being made. It gives more bass when you turn down and, if you like, a brighter treble set by age and level. The whole sound is turned down to make room for it.</p>
   </div>
 </header>
 <main>
@@ -100,7 +100,7 @@ footer{border-top:1px solid #7d3448;padding-block:22px 40px}
   <div class="through"><div class="top"><h2>Treble in the song</h2><button class="switch" id="dynamicTreble" type="button" role="switch" aria-checked="true">Dynamic treble<i></i></button></div>
   <svg class="whole" id="wholeTreble" role="img" aria-label="The treble from the beginning to the end of the song, and in red what is added."></svg><p class="note" id="trebleNote" aria-live="polite"></p></div>
   <div class="song"><button id="play" type="button">Pause the song</button>
-  <p class="note"><span class="key red"></span>Red is what EarPerfect adds. It narrows as the music gets louder. The dotted line is how far it reaches at the lowest volume. A made-up song, shown without sound and calculated with the largest lift, 10 dB. The design may still change.</p></div>
+  <p class="note"><span class="key red"></span>Red is what EarPerfect adds. It narrows as the music gets louder. Normalization is how much the whole sound is turned down to make room for it. The dotted line is how far it reaches at the lowest volume. A made-up song, shown without sound and calculated with the largest lift, 10 dB. The design may still change.</p></div>
 </div></div>
 
 <section class="in why">
@@ -132,9 +132,10 @@ footer{border-top:1px solid #7d3448;padding-block:22px 40px}
 <div class="pale"><section class="in does" style="padding-top:0">
   <h2>What EarPerfect is made to do</h2>
   <div class="three">
-    <div><h3>Follow the volume</h3><p>Play loud, and the bass is left alone. Turn down, and it comes up again, more the quieter you play.</p></div>
-    <div><h3>Follow your taste</h3><p>Set your real age, a younger one, or leave it at 20 for no treble lift at all. The lift eases off as the music gets louder. You also choose how much it may lift.</p></div>
-    <div><h3>Leave the voices alone</h3><p>The middle of the sound stays where it is, so the volume knob means the same as before.</p></div>
+    <div><h3>Follow the volume</h3><p>Music is assumed to be mixed at about 80 dB. The further below that you play, the less bass the ear hears, and the more EarPerfect lifts it. Play as loud as that, and the bass is left alone.</p></div>
+    <div><h3>Follow your age</h3><p>Age stands for the average loss of the highest tones at that age, estimated from studies. If you hear better than average, set a lower age. At 20 there is no treble lift at all. The lift eases off as the music gets louder.</p></div>
+    <div><h3>Keep the level in check</h3><p>When bass and treble are lifted, the whole sound is turned down to make room. So the lift you get at a low volume takes next to nothing from the highest one.</p></div>
+    <div><h3>Listen to the music too</h3><p>Bass and treble can each depend on quiet and loud parts of the music, not only on the volume. You choose that, and how much EarPerfect may lift.</p></div>
   </div>
 </section></div>
 
@@ -168,6 +169,8 @@ const gains=(level,age)=>{
   const i=Math.min(4,Math.floor((age-20)/10)),t=(age-slopes[i][0])/10,at=k=>slopes[i][k]+(slopes[i+1][k]-slopes[i][k])*t;
   const p=(at(1)+at(2))*64.6,k=(114.6-Math.max(50,level))*(p>.001?MAX*(1-Math.exp(-p/MAX))/p:1);
   return [bass,at(1)*k,at(2)*k]};
+// The whole curve, with the voices (1 kHz) where they are. The figures are read at 40 Hz and 10 kHz, as in the app.
+const curve=g=>{const all=f=>shelf(1,125,g[0],.4,f)+shelf(0,2000,g[1],.71,f)+shelf(0,6300,g[2],.71,f),mid=all(1000);return f=>all(f)-mid},heardAs=v=>Math.max(0,v);
 const NS=120,freq=i=>20*1000**(i/NS);
 const svg=$('picture');
 svg.innerHTML='<path id="most" fill="none" stroke="#c4442f" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/><path id="caps" fill="#e0341c"/><path id="inside" fill="#f0aaa4"/><path id="bars" fill="#4a0d22"/><rect id="floor" x="0" fill="#4a0d22"/><g font-size="17" id="names"><text id="n0"/><text id="n1" text-anchor="middle"/><text id="n2" text-anchor="end"/></g>';
@@ -194,21 +197,22 @@ const LONG=BARS*4*BEAT,STEP=.05,follow=(()=>{let h=0;const all=[];for(let k=0;k<
 const heardAt=t=>follow[Math.floor(t%LONG/STEP)%follow.length];
 let now=null,frame=0,last=0,clock=13.4,levels=[],hold=[],playing=true,seen=true;
 const pill=(x,w,top,foot)=>{const r=Math.min(w/2,(foot-top)/2),f=v=>v.toFixed(1);return `M${f(x-w/2)} ${f(foot)}V${f(top+r)}Q${f(x-w/2)} ${f(top)} ${f(x)} ${f(top)}T${f(x+w/2)} ${f(top+r)}V${f(foot)}Z`};
-const say=(id,x,y,name,v)=>{const t=$(id);t.setAttribute('x',x);t.setAttribute('y',y);const k=name+v;if(t.dataset.k!=k){t.dataset.k=k;t.innerHTML=`<tspan fill="#e3b3b4">${name} </tspan><tspan fill="#fff" font-weight="600">${v}</tspan>`}};
+const say=(id,x,y,name,v)=>{const t=$(id);t.setAttribute('x',x);t.setAttribute('y',y);const k=name+v+x;if(t.dataset.k!=k){t.dataset.k=k;const two=svg.clientWidth<600;t.innerHTML=`<tspan fill="#e3b3b4">${name}${two?'':' '}</tspan><tspan fill="#fff" font-weight="600"${two?` x="${x}" dy="21"`:''}>${v}</tspan>`}};
+const figure=v=>Math.abs(v)<.05?'0 dB':(v<0?'\u2212':'+')+Math.abs(v).toFixed(1)+' dB';
 const smooth=p=>{let d=`M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;for(let i=1;i<p.length;i++){const m=(p[i-1][0]+p[i][0])/2;d+=`C${m.toFixed(1)} ${p[i-1][1].toFixed(1)} ${m.toFixed(1)} ${p[i][1].toFixed(1)} ${p[i][0].toFixed(1)} ${p[i][1].toFixed(1)}`}return d};
-const plus=v=>v<.5?'as it is':'+'+Math.round(v)+' dB';
+const plus=v=>v<.5?'as it is':'+'+v.toFixed(1)+' dB';
 const paint=()=>{
   if(!now||!levels.length)return;
-  const W=svg.clientWidth,side=document.querySelector('.name').getBoundingClientRect().left,H=svg.clientHeight,base=H-44,FLOOR=12,unit=(base-8)/80;
-  const curve=g=>{const all=f=>shelf(1,125,g[0],.4,f)+shelf(0,2000,g[1],.71,f)+shelf(0,6300,g[2],.71,f),mid=all(1000);return f=>all(f)-mid},lift=curve(now),most=curve(gains(50,+$('age').value));
+  const W=svg.clientWidth,side=document.querySelector('.name').getBoundingClientRect().left,H=svg.clientHeight,narrow=W<600,base=H-(narrow?58:44),FLOOR=12,unit=(base-8)/80;
+  const lift=curve(now),most=curve(gains(50,+$('age').value));
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
   const n=levels.length,step=W/n,w=step*.5,at=i=>hold[Math.max(0,Math.min(n-1,i))];let d='';
   levels.forEach((v,i)=>d+=pill((i+.5)*step,w,base-Math.max(4,(v-FLOOR)*unit),base));
   // The envelope: how far the song reaches in each part of the sound, and outside it what is added there.
   const reach=levels.map((v,i)=>Math.max(v+1.5,(at(i-2)+2*at(i-1)+3*at(i)+2*at(i+1)+at(i+2))/9+1.5)),far=add=>smooth([[0,0],...reach.map((v,i)=>[(i+.5)*step,i]),[W,n-1]].map(([x,i])=>[x,base-(Math.max(2,reach[i]-FLOOR)+(add?Math.max(0,add(20*1000**(x/W))):0))*unit])),close=`V${base+1}H0Z`;
   $('bars').setAttribute('d',d);$('inside').setAttribute('d',far(0)+close);$('caps').setAttribute('d',far(lift)+close);$('most').setAttribute('d',far(most));
-  const fl=$('floor');fl.setAttribute('y',base-.5);fl.setAttribute('width',W);fl.setAttribute('height',60);
-  say('n0',side,H-14,W<600?'Bass':'Deep bass',plus(lift(30)));say('n1',W/2,H-14,'Voices','as they are');say('n2',W-side,H-14,'Treble',plus(lift(14000)));
+  const fl=$('floor');fl.setAttribute('y',base-.5);fl.setAttribute('width',W);fl.setAttribute('height',70);
+  const y=H-(narrow?35:14);say('n0',side,y,'Bass',figure(heardAs(lift(40))));say('n1',W/2,y,'Normalization',figure(-now[3]));say('n2',W-side,y,'Treble',figure(heardAs(lift(10000))));
   ramps();whole()};
 // Over each slider: how much is added at every place on it.
 let rampKey='';
@@ -232,7 +236,7 @@ const whole=()=>{
   if(key==wholeKey)return;wholeKey=key;
   const n=W<420?48:72,step=W/n,w=step*.5,level=t=>{let v=0;for(let k=-3;k<4;k++)v+=passage(((t+k*.12)/BEAT/4+BARS)%BARS).db/7;return v+25};
   strips.forEach((el,which)=>{
-    const add=t=>{const g=liftAt(t);return which?g[1]+g[2]:g[0]},put=(c,k,v)=>el.querySelector(c).setAttribute(k,v);let d='';const out=[],within=[],beats=which?[1,7,3.5,9,1.8,6,3,10]:[1,8,5,2.5,9,1.5,6,4];
+    const add=t=>{return heardAs(curve(liftAt(t))(which?10000:40))},put=(c,k,v)=>el.querySelector(c).setAttribute(k,v);let d='';const out=[],within=[],beats=which?[1,7,3.5,9,1.8,6,3,10]:[1,8,5,2.5,9,1.5,6,4];
     for(let i=0;i<n;i++){const t=(i+.5)/n*LONG,v=passage(t/BEAT/4%BARS).db+25-beats[(i+(i>>3))%8];d+=pill((i+.5)*step,w,base-Math.max(1.5,v)*unit,base)}
     for(let i=0;i<=140;i++){const t=Math.min(LONG-.01,i/140*LONG),x=i/140*W,v=level(t)+.6;within.push([x,base-v*unit]);out.push([x,base-(v+add(t))*unit])}
     el.setAttribute('viewBox',`0 0 ${W} ${H}`);put('.head','y',TOP-6);put('.head','height',base-TOP+6);
@@ -241,7 +245,9 @@ const whole=()=>{
     el.querySelector('.parts').innerHTML=[[2,'Quiet',soft],[8.5,'Loud',hard],[12.1,'Quiet',add(13.8*4*BEAT)]].map(([b,t,v])=>`<text x="${(b/BARS*W).toFixed(1)}" y="${H-7}"><tspan fill="#e3b3b4">${t} </tspan><tspan fill="#fff" font-weight="600">${plus(v)}</tspan></text>`).join('');
     const on=dynamic(which?'dynamicTreble':'dynamicBass'),say=soft<.5?(which?'No treble lift at 20.':'No bass lift at this volume.'):on?'Correction also depends on quiet and loud parts of the music. '+(which?(apart<20?`They are ${apart} dB apart instead of 20.`:''):'Soft parts get fuller than they were mixed, which is a matter of taste.'):which?'Correction depends on volume and age only.':'Correction depends on the volume only.';
     const note=$(which?'trebleNote':'bassNote');if(note.textContent!=say)note.textContent=say})};
-const goal=()=>liftAt(clock);
+// How much lower the whole sound is played: about what the peaks of loud music grow. By the volume, never by quiet and loud parts.
+const lower=(l,a)=>Math.hypot(.75*gains(l,a)[0],.35*gains(l+MEAN,a)[2]);
+const goal=()=>[...liftAt(clock),lower(+$('level').value,+$('age').value)];
 const sound=dt=>{
   const n=Math.max(26,Math.min(64,Math.round(svg.clientWidth/19))),p=passage(clock/BEAT/4%BARS),l=+$('level').value;
   if(levels.length!=n)levels=Array(n).fill(20);
